@@ -25,8 +25,6 @@ Pacote: `com.faculdade.sensor`.
 | 15 | **Chain of Responsibility** | comportamento | `ManipuladorAlerta`, `EquipeEmergencia`, `OperadorPlantao`, `ArquivoGeral` | cada leitura vai para o elo certo da cadeia |
 | 16 | **Iterator** | comportamento | `IteradorMedidores` (usado por `Componente`) | percorre os medidores de um grupo, um de cada vez |
 
-São 16 dos 22 padrões da lista da disciplina. Não entraram: Abstract Factory, Bridge, Flyweight, Mediator, Prototype e Visitor.
-
 ## 2. Como os padrões se conectam
 
 ```
@@ -53,75 +51,7 @@ Sensor.medir()  (TEMPLATE METHOD)
 ProxyPreguicoso: à parte, protege a criação de um Medidor caro (PROXY)
 ```
 
-## 3. Código principal
-
-O roteiro da medição junta cinco padrões (Template Method, State, Strategy, Observer e a calibração usada pelo Command/Memento):
-
-```java
-public final Leitura medir() {
-    estado.validarMedicao(id);                                // 0. State: pode medir?
-    double bruto = fonte.getAsDouble();                       // 1. ler
-    if (!Double.isFinite(bruto)) throw new IllegalStateException(...);
-    double valor = converter(bruto) * ganho + offset;         // 2. converter e calibrar
-    Leitura leitura = new Leitura(id, valor, estrategia.avaliar(valor));   // 3. avaliar
-    for (Observador o : List.copyOf(observadores)) o.aoMedir(leitura);     // 4. avisar
-    return leitura;
-}
-```
-
-O Command desfaz usando o Memento, e se a execução falhar o sensor volta ao que era:
-
-```java
-public final void executar() {
-    if (antes != null) throw new IllegalStateException("comando já executado");
-    PontoRestauracao ponto = sensor.salvar();      // Memento
-    try {
-        aplicar();                                 // cada comando concreto faz a sua parte
-    } catch (RuntimeException falha) {
-        sensor.restaurar(ponto);
-        throw falha;
-    }
-    antes = ponto;
-}
-public final void desfazer() {
-    if (antes == null) throw new IllegalStateException("comando ainda não executado");
-    sensor.restaurar(antes);
-    antes = null;
-}
-```
-
-A cadeia: cada elo trata ou repassa.
-
-```java
-public final void tratar(Leitura leitura) {
-    if (aceita(leitura)) tratadas.add(leitura);
-    else if (proximo != null) proximo.tratar(leitura);
-}
-// montagem: emergencia.encadear(plantao).encadear(arquivo);
-```
-
-Saída da demonstração (`main`):
-
-```
-== Medição geral ==
-T-01: 27.0 -> NORMAL
-P-01: 560.0 -> ALERTA
-LEG-9: 45.5 -> NORMAL
-
-== Calibrar T-01 (COMMAND + MEMENTO) e desfazer ==
-calibrado: 55.0
-desfeito:  27.0
-
-== Desligar T-01 (STATE) ==
-recusado: sensor T-01 está desligado
-
-== Leitura crítica (OBSERVER + CHAIN) ==
-T-01: CRITICO
-Emergências: 1, alertas do plantão: 1
-...
-```
-
-## 4. Decisões de projeto e limites (honestos)
+## 3. Decisões de projeto e limites
 
 - **Tudo em um arquivo, por pedido da atividade.** Em um projeto real cada classe ficaria em seu próprio arquivo; aqui são classes `static` aninhadas dentro de `SistemaSensores` (que tem construtor privado e serve só de "pasta").
 - **Versões básicas dos padrões.** Cada um está no mínimo para ser reconhecível; nenhum é uma implementação completa.
@@ -144,27 +74,12 @@ Emergências: 1, alertas do plantão: 1
 - **Maven não foi executado neste ambiente.** Compilei com `javac` e rodei os testes com o JUnit Console. O `pom.xml` segue o mesmo modelo dos outros projetos da série.
 - **A verificação por mutação revelou uma checagem redundante**, removida do código: a de "comando nulo" em `PainelOperacao.executar` (um comando nulo já falha ao ser executado, antes de entrar na pilha). O teste `comandoNuloDeveSerRecusado` continua valendo.
 
-## 5. Confusões comuns entre estes padrões
+## 4. UML
 
-| Parecem iguais | Diferença |
-|---|---|
-| **Command × Memento** | o Command guarda o **pedido** e sabe desfazê-lo; o Memento guarda uma **foto** do objeto. Aqui andam juntos: o comando usa uma foto para desfazer |
-| **State × Strategy** | os dois trocam um objeto que define o comportamento. No State o **próprio sensor** troca de estado (ligar/desligar); no Strategy **quem monta** o sensor escolhe a regra |
-| **Decorator × Proxy × Adapter** | todos embrulham um objeto. O Decorator **acrescenta** algo e mantém a interface; o Proxy **controla o acesso** (aqui, a criação) e mantém a interface; o Adapter **muda a interface** |
-| **Composite × Decorator** | o Decorator embrulha **um** objeto; o Composite agrupa **vários** |
-| **Observer × Chain of Responsibility** | no Observer **todos** os interessados são avisados; na cadeia **só um** elo trata |
-| **Factory Method × Template Method** | os dois usam subclasses que preenchem um passo; no Template Method o passo é parte de um roteiro, no Factory Method o passo **cria um objeto** |
-| **Facade × Adapter** | a Facade **simplifica** um conjunto de classes; o Adapter **traduz** uma interface em outra |
-| **Strategy × Template Method** | os dois variam um passo do algoritmo: o Template Method por **herança**, o Strategy por **composição** |
+- Diagrama de classes: (imagem: `docs/diagrama-classes.png`), com os 16 padrões agrupados em pacotes.
+- Diagrama de sequência: (imagem: `docs/diagrama-sequencia.png`). Mostra, pela fachada, calibrar (Command + Memento), medir (Decorator, Template Method, State, Strategy, Observer e Chain) e desfazer.
 
-## 6. UML
-
-- Diagrama de classes: [`docs/diagrama-classes.puml`](docs/diagrama-classes.puml) (imagem: `docs/diagrama-classes.png`), com os 16 padrões agrupados em pacotes.
-- Diagrama de sequência: [`docs/diagrama-sequencia.puml`](docs/diagrama-sequencia.puml) (imagem: `docs/diagrama-sequencia.png`). Mostra, pela fachada, calibrar (Command + Memento), medir (Decorator, Template Method, State, Strategy, Observer e Chain) e desfazer.
-
-Para gerar de novo: `plantuml -tpng docs/*.puml`.
-
-## 7. Estrutura de pastas
+## 5. Estrutura de pastas
 
 ```
 padroes-em-um-arquivo/
@@ -180,7 +95,7 @@ padroes-em-um-arquivo/
         └── SistemaSensoresTest.java    <- todos os testes (uma classe @Nested por padrão)
 ```
 
-## 8. Como executar
+## 6. Como executar
 
 ```bash
 mvn test                      # roda os 143 testes
@@ -189,7 +104,7 @@ mvn compile exec:java         # roda a demonstração (main de SistemaSensores)
 
 Requer JDK 17 e Maven 3.8+.
 
-## 9. Testes (143, JUnit 5)
+## 7. Testes (143, JUnit 5)
 
 Um arquivo, com uma classe `@Nested` por padrão (ou grupo):
 
@@ -213,32 +128,3 @@ Um arquivo, com uma classe `@Nested` por padrão (ou grupo):
 | Proxy | 6 | não cria antes de medir, cria uma vez só, falha na criação não é guardada |
 | Facade | 15 | cadastro, medição, calibrar/desfazer, ligar/desligar, alertas, erros, legado sem comandos |
 | Integração | 1 | os padrões básicos trabalhando juntos |
-
-## 10. Verificação por mutação
-
-Alterei um ponto do código por vez, rodei a suíte e restaurei o original, 115 vezes. A suíte ficou vermelha em 114. A outra era uma checagem redundante (`PainelOperacao.executar` com comando nulo), que removi do código (seção 4). Na etapa anterior, com 7 padrões, 4 mutações tinham passado sem falha (margens iguais e os limites das duas fábricas); os testes foram reforçados antes de acrescentar os outros padrões.
-
-| Grupo | Mutações | Detectadas |
-|---|---|---|
-| Os 7 primeiros padrões + calibração (limites exclusivos, conversões, observadores, fábricas, decoradores, builder...) | 46 | 46 |
-| State | 7 | 7 |
-| Memento | 9 | 9 |
-| Command | 12 | 11 (1 redundante, removida) |
-| Chain of Responsibility | 9 | 9 |
-| Composite | 6 | 6 |
-| Iterator | 3 | 3 |
-| Adapter | 5 | 5 |
-| Proxy | 3 | 3 |
-| Facade | 15 | 15 |
-
-Mutações que **não** testei: as que fariam o programa travar (por exemplo, um iterador que nunca avança) e as que não mudam o comportamento (por exemplo, trocar `new Ligado()` por `this`, já que o estado não guarda dados).
-
-## 11. Como estender
-
-- **Novo tipo de sensor:** subclasse de `Sensor` (com `converter`) e de `FabricaSensor` (com `criar`).
-- **Nova regra de alerta:** implemente `EstrategiaAlerta`.
-- **Novo estado** (por exemplo, "em manutenção"): implemente `EstadoSensor`. O sensor e o Memento não mudam.
-- **Novo comando:** estenda `ComandoComMemento` e implemente `aplicar()`; o desfazer vem pronto.
-- **Novo elo de alerta:** estenda `ManipuladorAlerta` e escolha a posição na cadeia.
-- **Novo observador, decorador ou componente de grupo:** implemente `Observador`, estenda `MedidorDecorador` ou implemente `Componente`.
-- **Outros padrões da lista** (Mediator, Visitor, Prototype...): acrescente como novas classes aninhadas; os 16 atuais não precisam mudar.
