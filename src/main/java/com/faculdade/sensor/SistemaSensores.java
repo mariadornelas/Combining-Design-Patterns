@@ -607,4 +607,110 @@ public final class SistemaSensores {
             return real.medir();
         }
     }
+
+    // COMMAND (+ MEMENTO)
+    /** Um pedido transformado em objeto */
+    public interface Comando {
+        void executar();
+
+        void desfazer();
+    }
+
+    public abstract static class ComandoComMemento implements Comando {
+        protected final Sensor sensor;
+        private PontoRestauracao antes;
+
+        protected ComandoComMemento(Sensor sensor) {
+            this.sensor = Objects.requireNonNull(sensor, "sensor não pode ser nulo");
+        }
+
+        @Override
+        public final void executar() {
+            if (antes != null) {
+                throw new IllegalStateException("comando já executado");
+            }
+            PontoRestauracao ponto = sensor.salvar();
+            try {
+                aplicar();
+            } catch (RuntimeException falha) {
+                sensor.restaurar(ponto);
+                throw falha;
+            }
+            antes = ponto;
+        }
+
+        @Override
+        public final void desfazer() {
+            if (antes == null) {
+                throw new IllegalStateException("comando ainda não executado");
+            }
+            sensor.restaurar(antes);
+            antes = null;
+        }
+
+        protected abstract void aplicar();
+    }
+
+    public static final class ComandoCalibrar extends ComandoComMemento {
+        private final double ganho;
+        private final double offset;
+
+        public ComandoCalibrar(Sensor sensor, double ganho, double offset) {
+            super(sensor);
+            this.ganho = ganho;
+            this.offset = offset;
+        }
+
+        @Override
+        protected void aplicar() {
+            sensor.calibrar(ganho, offset);
+        }
+    }
+
+    public static final class ComandoLigarDesligar extends ComandoComMemento {
+        private final boolean ligar;
+
+        public ComandoLigarDesligar(Sensor sensor, boolean ligar) {
+            super(sensor);
+            this.ligar = ligar;
+        }
+
+        @Override
+        protected void aplicar() {
+            if (ligar) {
+                sensor.ligar();
+            } else {
+                sensor.desligar();
+            }
+        }
+    }
+
+    public static final class PainelOperacao {
+        private final Deque<Comando> feitos = new ArrayDeque<>();
+
+        public void executar(Comando comando) {
+            comando.executar();       // comando nulo já falha aqui, antes de entrar na pilha
+            feitos.addLast(comando);
+        }
+
+        public boolean desfazer() {
+            Comando ultimo = feitos.pollLast();
+            if (ultimo == null) {
+                return false;
+            }
+            try {
+                ultimo.desfazer();
+            } catch (RuntimeException falha) {
+                feitos.addLast(ultimo);         // não perde o comando se o desfazer falhar
+                throw falha;
+            }
+            return true;
+        }
+
+        public int tamanho() {
+            return feitos.size();
+        }
+    }
+
+
 }
