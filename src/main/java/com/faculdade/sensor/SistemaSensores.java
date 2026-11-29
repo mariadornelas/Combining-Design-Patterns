@@ -862,4 +862,54 @@ public final class SistemaSensores {
                     () -> new IllegalArgumentException("o sensor " + id + " não aceita comandos"));
         }
     }
+
+    // MAIN
+    public static void main(String[] args) {
+        CentralMonitoramento central = new CentralMonitoramento();
+        double[] kelvin = {300.15, 300.15, 300.15, 370.0};
+        int[] i = {0};
+        central.adicionarTemperatura("T-01", () -> kelvin[Math.min(i[0]++, kelvin.length - 1)]);
+        central.adicionarPressao("P-01", () -> 5.6);
+        central.adicionarLegado(new SensorLegado() {
+            public String codigo() { return "LEG-9"; }
+            public int lerCentesimosDeCelsius() { return 4550; }
+        }, new LimitesFixos(70, 90));
+
+        System.out.println("== Medição geral ==");
+        central.medirTudo().forEach(l -> System.out.println(l.sensorId() + ": " + l.valor() + " -> " + l.nivel()));
+
+        System.out.println("\n== Calibrar T-01 (COMMAND + MEMENTO) e desfazer ==");
+        central.calibrar("T-01", 2.0, 1.0);
+        System.out.println("calibrado: " + central.medir("T-01").valor());
+        central.desfazer();
+        System.out.println("desfeito:  " + central.medir("T-01").valor());
+
+        System.out.println("\n== Desligar T-01 (STATE) ==");
+        central.desligar("T-01");
+        try {
+            central.medir("T-01");
+        } catch (IllegalStateException e) {
+            System.out.println("recusado: " + e.getMessage());
+        }
+        central.desfazer();
+
+        System.out.println("\n== Leitura crítica (OBSERVER + CHAIN) ==");
+        System.out.println("T-01: " + central.medir("T-01").nivel());
+        System.out.println("Emergências: " + central.emergencias().size() + ", alertas do plantão: " + central.alertas().size());
+
+        System.out.println("\n== Proxy preguiçoso (PROXY) ==");
+        ProxyPreguicoso proxy = new ProxyPreguicoso("T-99", () -> {
+            System.out.println("(criando o medidor de verdade...)");
+            return new SensorTemperatura("T-99", new LimitesFixos(70, 90), () -> 310.15);
+        });
+        System.out.println("id sem criar nada: " + proxy.id());
+        System.out.println("primeira medição:  " + proxy.medir().valor());
+
+        System.out.println("\n== Percorrendo com ITERATOR (COMPOSITE) ==");
+        GrupoSensores area = new GrupoSensores("área 1");
+        area.adicionar(new FolhaSensor(proxy));
+        for (Medidor m : area) {
+            System.out.println("medidor: " + m.id());
+        }
+    }
 }
