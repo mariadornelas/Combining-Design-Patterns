@@ -423,4 +423,56 @@ public final class SistemaSensores {
         }
     }
 
+    // BUILDER
+    /** Monta a cadeia de decoradores passo a passo: {@code de(sensor).arredondado(2).comHistorico().construir()}. */
+    public static final class ConstrutorMedidor {
+        private Medidor atual;
+
+        private ConstrutorMedidor(Medidor base) {
+            this.atual = base;
+        }
+
+        public static ConstrutorMedidor de(Medidor base) {
+            return new ConstrutorMedidor(Objects.requireNonNull(base, "medidor base não pode ser nulo"));
+        }
+
+        public ConstrutorMedidor arredondado(int casas) {
+            atual = new Arredondado(atual, casas);
+            return this;
+        }
+
+        public ConstrutorMedidor comHistorico() {
+            atual = new ComHistorico(atual);
+            return this;
+        }
+
+        public Medidor construir() {
+            return atual;
+        }
+    }
+
+    // ITERATOR
+    /** Percorre uma lista de medidores, um de cada vez, sem expor a estrutura que os guarda. */
+    public static final class IteradorMedidores implements Iterator<Medidor> {
+        private final List<Medidor> itens;
+        private int posicao = 0;
+
+        IteradorMedidores(List<Medidor> itens) {
+            this.itens = List.copyOf(itens);
+        }
+
+        @Override
+        public boolean hasNext() {
+            return posicao < itens.size();
+        }
+
+        @Override
+        public Medidor next() {
+            if (!hasNext()) {
+                throw new NoSuchElementException("não há mais medidores");
+            }
+            return itens.get(posicao++);
+        }
+    }
+
 }
