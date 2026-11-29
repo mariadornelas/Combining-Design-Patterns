@@ -1,0 +1,50 @@
+@startuml diagrama-sequencia
+title Fachada: calibrar (Command + Memento) e medir (Decorator, Template Method, State, Strategy, Observer, Chain)
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+actor Cliente
+participant ":CentralMonitoramento" as C <<Facade>>
+participant ":PainelOperacao" as P <<Invoker>>
+participant ":ComandoCalibrar" as K <<Command>>
+participant "t01 :SensorTemperatura" as S <<Template Method>>
+participant ":Foto" as M <<Memento>>
+participant ":Arredondado" as A <<Decorator>>
+participant ":Ligado" as E <<State>>
+participant ":LimitesFixos" as G <<Strategy>>
+participant ":EncaminhadorAlertas" as O <<Observer>>
+participant ":EquipeEmergencia" as H <<Chain>>
+
+== Calibrar (e poder desfazer) ==
+Cliente -> C : calibrar("T-01", 2.0, 1.0)
+C -> P : executar(new ComandoCalibrar(sensor, 2.0, 1.0))
+P -> K : executar()
+K -> S : salvar()
+S -> M : new Foto(ganho, offset, estado)
+K -> S : calibrar(2.0, 1.0)
+P -> P : guarda na pilha
+
+== Medir ==
+Cliente -> C : medir("T-01")
+C -> A : medir()
+A -> S : medir()
+S -> E : validarMedicao(id)
+S -> S : lê a fonte e converter(bruto)
+S -> S : valor * ganho + offset
+S -> G : avaliar(valor)
+G --> S : CRITICO
+S -> O : aoMedir(leitura)
+O -> H : tratar(leitura)
+H -> H : aceita(leitura) -> guarda
+S --> A : Leitura
+A -> A : arredonda
+A --> C : Leitura
+C --> Cliente : Leitura
+
+== Desfazer ==
+Cliente -> C : desfazer()
+C -> P : desfazer()
+P -> K : desfazer()
+K -> S : restaurar(foto)
+S -> M : lê ganho, offset e estado
+@enduml

@@ -1,0 +1,166 @@
+@startuml diagrama-classes
+title 16 padrões em um arquivo - SistemaSensores
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam nodesep 30
+skinparam ranksep 50
+
+interface Medidor {
+  + id() : String
+  + medir() : Leitura
+}
+
+class Leitura <<record>>
+enum Nivel
+
+package "Template Method + Memento + State" {
+  abstract class Sensor <<Originator / Receiver>> {
+    + {final} medir() : Leitura
+    # {abstract} converter(bruto) : double
+    + calibrar(ganho, offset)
+    + ligar() / desligar()
+    + salvar() : PontoRestauracao
+    + restaurar(ponto)
+  }
+  class SensorTemperatura
+  class SensorPressao
+  interface PontoRestauracao <<Memento>>
+  class Foto <<private>>
+  interface EstadoSensor <<State>> {
+    + validarMedicao(id)
+    + ligar() : EstadoSensor
+    + desligar() : EstadoSensor
+  }
+  class Ligado
+  class Desligado
+}
+
+package "Strategy" {
+  interface EstrategiaAlerta {
+    + avaliar(valor) : Nivel
+  }
+  class LimitesFixos
+  class MargemSobreReferencia
+}
+
+package "Observer + Chain of Responsibility" {
+  interface Observador {
+    + aoMedir(leitura)
+  }
+  class Alarme
+  class EncaminhadorAlertas
+  abstract class ManipuladorAlerta <<Handler>> {
+    + encadear(proximo)
+    + {final} tratar(leitura)
+    # {abstract} aceita(leitura) : boolean
+  }
+  class EquipeEmergencia
+  class OperadorPlantao
+  class ArquivoGeral
+}
+
+package "Singleton + Factory Method" {
+  class RegistroSensores <<Singleton>> {
+    + {static} getInstance()
+    + registrar(sensor)
+  }
+  abstract class FabricaSensor {
+    + {final} nova(id) : Sensor
+    # {abstract} criar(id, fonte) : Sensor
+  }
+  class FabricaTemperatura
+  class FabricaPressao
+}
+
+package "Decorator + Builder" {
+  abstract class MedidorDecorador
+  class Arredondado
+  class ComHistorico
+  class ConstrutorMedidor <<Builder>>
+}
+
+package "Adapter + Proxy" {
+  interface SensorLegado
+  class AdaptadorLegado <<Adapter>>
+  class ProxyPreguicoso <<Proxy>>
+}
+
+package "Composite + Iterator" {
+  interface Componente {
+    + coletar() : List<Leitura>
+  }
+  class FolhaSensor
+  class GrupoSensores
+  class IteradorMedidores <<Iterator>>
+}
+
+package "Command" {
+  interface Comando {
+    + executar()
+    + desfazer()
+  }
+  abstract class ComandoComMemento
+  class ComandoCalibrar
+  class ComandoLigarDesligar
+  class PainelOperacao <<Invoker>>
+}
+
+class CentralMonitoramento <<Facade>> {
+  + adicionarTemperatura(id, fonte)
+  + adicionarPressao(id, fonte)
+  + adicionarLegado(legado, estrategia)
+  + medir(id) / medirTudo()
+  + calibrar / ligar / desligar
+  + desfazer()
+}
+
+Medidor <|.. Sensor
+Medidor <|.. MedidorDecorador
+Medidor <|.. AdaptadorLegado
+Medidor <|.. ProxyPreguicoso
+Sensor <|-- SensorTemperatura
+Sensor <|-- SensorPressao
+Sensor --> EstadoSensor
+EstadoSensor <|.. Ligado
+EstadoSensor <|.. Desligado
+Sensor ..> Foto : cria
+PontoRestauracao <|.. Foto
+Sensor --> EstrategiaAlerta
+EstrategiaAlerta <|.. LimitesFixos
+EstrategiaAlerta <|.. MargemSobreReferencia
+AdaptadorLegado --> SensorLegado
+AdaptadorLegado --> EstrategiaAlerta
+Sensor o-- "*" Observador
+Observador <|.. Alarme
+Observador <|.. EncaminhadorAlertas
+EncaminhadorAlertas --> ManipuladorAlerta
+ManipuladorAlerta <|-- EquipeEmergencia
+ManipuladorAlerta <|-- OperadorPlantao
+ManipuladorAlerta <|-- ArquivoGeral
+ManipuladorAlerta --> ManipuladorAlerta : proximo
+FabricaSensor <|-- FabricaTemperatura
+FabricaSensor <|-- FabricaPressao
+FabricaSensor ..> Sensor : cria
+FabricaSensor ..> RegistroSensores : registra
+MedidorDecorador <|-- Arredondado
+MedidorDecorador <|-- ComHistorico
+MedidorDecorador o-- Medidor
+ConstrutorMedidor ..> MedidorDecorador : empilha
+Componente <|.. FolhaSensor
+Componente <|.. GrupoSensores
+GrupoSensores o-- "*" Componente
+FolhaSensor --> Medidor
+Componente ..> IteradorMedidores : iterator()
+Comando <|.. ComandoComMemento
+ComandoComMemento <|-- ComandoCalibrar
+ComandoComMemento <|-- ComandoLigarDesligar
+ComandoComMemento --> Sensor
+ComandoComMemento ..> PontoRestauracao : guarda
+PainelOperacao o-- "*" Comando
+CentralMonitoramento --> PainelOperacao
+CentralMonitoramento --> GrupoSensores
+CentralMonitoramento --> EncaminhadorAlertas
+CentralMonitoramento ..> FabricaSensor
+CentralMonitoramento ..> ConstrutorMedidor
+CentralMonitoramento ..> AdaptadorLegado
+@enduml
