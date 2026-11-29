@@ -475,4 +475,136 @@ public final class SistemaSensores {
         }
     }
 
+    // COMPOSITE
+    /** Tratamos um sensor sozinho e um grupo de sensores do mesmo jeito. */
+    public interface Componente extends Iterable<Medidor> {
+        /** Mede tudo o que há neste componente. */
+        List<Leitura> coletar();
+    }
+
+    public static final class FolhaSensor implements Componente {
+        private final Medidor medidor;
+
+        public FolhaSensor(Medidor medidor) {
+            this.medidor = Objects.requireNonNull(medidor, "medidor não pode ser nulo");
+        }
+
+        @Override
+        public List<Leitura> coletar() {
+            return List.of(medidor.medir());
+        }
+
+        @Override
+        public Iterator<Medidor> iterator() {
+            return new IteradorMedidores(List.of(medidor));
+        }
+    }
+
+    public static final class GrupoSensores implements Componente {
+        private final String nome;
+        private final List<Componente> filhos = new ArrayList<>();
+
+        public GrupoSensores(String nome) {
+            Objects.requireNonNull(nome, "nome não pode ser nulo");
+            if (nome.isBlank()) {
+                throw new IllegalArgumentException("nome não pode ser vazio");
+            }
+            this.nome = nome;
+        }
+
+        public void adicionar(Componente componente) {
+            Objects.requireNonNull(componente, "componente não pode ser nulo");
+            if (componente == this) {
+                throw new IllegalArgumentException("um grupo não pode conter a si mesmo");
+            }
+            filhos.add(componente);
+        }
+
+        @Override
+        public List<Leitura> coletar() {
+            List<Leitura> leituras = new ArrayList<>();
+            for (Componente filho : filhos) {
+                leituras.addAll(filho.coletar());
+            }
+            return leituras;
+        }
+
+        @Override
+        public Iterator<Medidor> iterator() {
+            List<Medidor> todos = new ArrayList<>();
+            for (Componente filho : filhos) {
+                for (Medidor m : filho) {
+                    todos.add(m);
+                }
+            }
+            return new IteradorMedidores(todos);
+        }
+
+        public String nome() {
+            return nome;
+        }
+    }
+
+    // ADAPTER
+    /** Interface de um equipamento antigo, que não podemos mudar */
+    public interface SensorLegado {
+        String codigo();
+
+        int lerCentesimosDeCelsius();
+    }
+
+    public static final class AdaptadorLegado implements Medidor {
+        private final SensorLegado legado;
+        private final EstrategiaAlerta estrategia;
+
+        public AdaptadorLegado(SensorLegado legado, EstrategiaAlerta estrategia) {
+            this.legado = Objects.requireNonNull(legado, "sensor legado não pode ser nulo");
+            this.estrategia = Objects.requireNonNull(estrategia, "estratégia não pode ser nula");
+        }
+
+        @Override
+        public String id() {
+            return legado.codigo();
+        }
+
+        @Override
+        public Leitura medir() {
+            int centesimos = legado.lerCentesimosDeCelsius();
+            if (centesimos == Integer.MIN_VALUE) {
+                throw new IllegalStateException("falha na leitura do sensor legado " + id());
+            }
+            double valor = centesimos / 100.0;
+            return new Leitura(id(), valor, estrategia.avaliar(valor));
+        }
+    }
+
+    // PROXY
+    /** Proxy virtual: só cria o medidor de verdade (que pode ser caro) na primeira medição. */
+    public static final class ProxyPreguicoso implements Medidor {
+        private final String id;
+        private final Supplier<Medidor> criador;
+        private Medidor real;
+
+        public ProxyPreguicoso(String id, Supplier<Medidor> criador) {
+            Objects.requireNonNull(id, "id não pode ser nulo");
+            if (id.isBlank()) {
+                throw new IllegalArgumentException("id não pode ser vazio");
+            }
+            this.id = id;
+            this.criador = Objects.requireNonNull(criador, "criador não pode ser nulo");
+        }
+
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public Leitura medir() {
+            if (real == null) {
+                real = Objects.requireNonNull(criador.get(), "o criador devolveu um medidor nulo");
+            }
+            return real.medir();
+        }
+    }
 }
