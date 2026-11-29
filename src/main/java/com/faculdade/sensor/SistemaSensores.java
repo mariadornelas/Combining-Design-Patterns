@@ -771,4 +771,95 @@ public final class SistemaSensores {
         }
     }
 
+    // FACADE
+    public static final class CentralMonitoramento {
+        private final GrupoSensores todos = new GrupoSensores("planta");
+        private final Map<String, Medidor> medidores = new LinkedHashMap<>();
+        private final PainelOperacao painel = new PainelOperacao();
+        private final EquipeEmergencia emergencia = new EquipeEmergencia();
+        private final OperadorPlantao plantao = new OperadorPlantao();
+        private final ArquivoGeral arquivo = new ArquivoGeral();
+        private final EncaminhadorAlertas encaminhador;
+
+        public CentralMonitoramento() {
+            emergencia.encadear(plantao).encadear(arquivo);
+            this.encaminhador = new EncaminhadorAlertas(emergencia);
+        }
+
+        public void adicionarTemperatura(String id, DoubleSupplier fonte) {
+            incluir(new FabricaTemperatura(fonte).nova(id));
+        }
+
+        public void adicionarPressao(String id, DoubleSupplier fonte) {
+            incluir(new FabricaPressao(fonte).nova(id));
+        }
+
+        public void adicionarLegado(SensorLegado legado, EstrategiaAlerta estrategia) {
+            Medidor adaptado = new AdaptadorLegado(legado, estrategia);
+            if (medidores.containsKey(adaptado.id())) {
+                throw new IllegalArgumentException("já existe um sensor com o id: " + adaptado.id());
+            }
+            guardar(adaptado);
+        }
+
+        public Leitura medir(String id) {
+            return medidor(id).medir();
+        }
+
+        public List<Leitura> medirTudo() {
+            return todos.coletar();
+        }
+
+        public void calibrar(String id, double ganho, double offset) {
+            painel.executar(new ComandoCalibrar(sensor(id), ganho, offset));
+        }
+
+        public void ligar(String id) {
+            painel.executar(new ComandoLigarDesligar(sensor(id), true));
+        }
+
+        public void desligar(String id) {
+            painel.executar(new ComandoLigarDesligar(sensor(id), false));
+        }
+
+        public boolean desfazer() {
+            return painel.desfazer();
+        }
+
+        public List<Leitura> emergencias() {
+            return emergencia.tratadas();
+        }
+
+        public List<Leitura> alertas() {
+            return plantao.tratadas();
+        }
+
+        public List<Leitura> arquivadas() {
+            return arquivo.tratadas();
+        }
+
+        private void incluir(Sensor sensor) {
+            sensor.adicionarObservador(encaminhador);
+            guardar(ConstrutorMedidor.de(sensor).arredondado(1).comHistorico().construir());
+        }
+
+        private void guardar(Medidor medidor) {
+            medidores.put(medidor.id(), medidor);
+            todos.adicionar(new FolhaSensor(medidor));
+        }
+
+        private Medidor medidor(String id) {
+            Medidor m = medidores.get(id);
+            if (m == null) {
+                throw new IllegalArgumentException("sensor desconhecido: " + id);
+            }
+            return m;
+        }
+
+        private Sensor sensor(String id) {
+            medidor(id);
+            return RegistroSensores.getInstance().buscar(id).orElseThrow(
+                    () -> new IllegalArgumentException("o sensor " + id + " não aceita comandos"));
+        }
+    }
 }
