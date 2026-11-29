@@ -330,4 +330,97 @@ public final class SistemaSensores {
             return bar * 100.0;
         }
     }
+
+    // FACTORY METHOD
+    public abstract static class FabricaSensor {
+        private final DoubleSupplier fonte;
+
+        protected FabricaSensor(DoubleSupplier fonte) {
+            this.fonte = Objects.requireNonNull(fonte, "fonte não pode ser nula");
+        }
+
+        /** Cria o sensor e já o registra no {@link RegistroSensores}. */
+        public final Sensor nova(String id) {
+            Sensor sensor = criar(id, fonte);       // factory method
+            RegistroSensores.getInstance().registrar(sensor);
+            return sensor;
+        }
+
+        protected abstract Sensor criar(String id, DoubleSupplier fonte);
+    }
+
+    public static final class FabricaTemperatura extends FabricaSensor {
+        public FabricaTemperatura(DoubleSupplier fonte) {
+            super(fonte);
+        }
+
+        @Override
+        protected Sensor criar(String id, DoubleSupplier fonte) {
+            return new SensorTemperatura(id, new LimitesFixos(70, 90), fonte);
+        }
+    }
+
+    public static final class FabricaPressao extends FabricaSensor {
+        public FabricaPressao(DoubleSupplier fonte) {
+            super(fonte);
+        }
+
+        @Override
+        protected Sensor criar(String id, DoubleSupplier fonte) {
+            return new SensorPressao(id, new MargemSobreReferencia(500, 50, 100), fonte);
+        }
+    }
+
+    // DECORATOR
+    public abstract static class MedidorDecorador implements Medidor {
+        protected final Medidor interno;
+
+        protected MedidorDecorador(Medidor interno) {
+            this.interno = Objects.requireNonNull(interno, "medidor não pode ser nulo");
+        }
+
+        @Override
+        public String id() {
+            return interno.id();
+        }
+    }
+
+    public static final class Arredondado extends MedidorDecorador {
+        private final int casas;
+
+        public Arredondado(Medidor interno, int casas) {
+            super(interno);
+            if (casas < 0) {
+                throw new IllegalArgumentException("casas não pode ser negativo");
+            }
+            this.casas = casas;
+        }
+
+        @Override
+        public Leitura medir() {
+            Leitura l = interno.medir();
+            double arredondado = BigDecimal.valueOf(l.valor()).setScale(casas, RoundingMode.HALF_UP).doubleValue();
+            return new Leitura(l.sensorId(), arredondado, l.nivel());
+        }
+    }
+
+    public static final class ComHistorico extends MedidorDecorador {
+        private final List<Leitura> historico = new ArrayList<>();
+
+        public ComHistorico(Medidor interno) {
+            super(interno);
+        }
+
+        @Override
+        public Leitura medir() {
+            Leitura l = interno.medir();
+            historico.add(l);
+            return l;
+        }
+
+        public List<Leitura> historico() {
+            return Collections.unmodifiableList(historico);
+        }
+    }
+
 }
