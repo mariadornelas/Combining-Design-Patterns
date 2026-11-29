@@ -712,5 +712,63 @@ public final class SistemaSensores {
         }
     }
 
+    // CHAIN OD RESPONSIBILITY
+    public abstract static class ManipuladorAlerta {
+        private ManipuladorAlerta proximo;
+        private final List<Leitura> tratadas = new ArrayList<>();
+
+        public ManipuladorAlerta encadear(ManipuladorAlerta proximo) {
+            this.proximo = Objects.requireNonNull(proximo, "próximo elo não pode ser nulo");
+            return proximo;
+        }
+
+        public final void tratar(Leitura leitura) {
+            if (aceita(leitura)) {
+                tratadas.add(leitura);
+            } else if (proximo != null) {
+                proximo.tratar(leitura);
+            }
+        }
+
+        protected abstract boolean aceita(Leitura leitura);
+
+        public List<Leitura> tratadas() {
+            return Collections.unmodifiableList(tratadas);
+        }
+    }
+
+    public static final class EquipeEmergencia extends ManipuladorAlerta {
+        @Override
+        protected boolean aceita(Leitura leitura) {
+            return leitura.nivel() == Nivel.CRITICO;
+        }
+    }
+
+    public static final class OperadorPlantao extends ManipuladorAlerta {
+        @Override
+        protected boolean aceita(Leitura leitura) {
+            return leitura.nivel() == Nivel.ALERTA;
+        }
+    }
+
+    public static final class ArquivoGeral extends ManipuladorAlerta {
+        @Override
+        protected boolean aceita(Leitura leitura) {
+            return true;
+        }
+    }
+
+    public static final class EncaminhadorAlertas implements Observador {
+        private final ManipuladorAlerta inicio;
+
+        public EncaminhadorAlertas(ManipuladorAlerta inicio) {
+            this.inicio = Objects.requireNonNull(inicio, "início da cadeia não pode ser nulo");
+        }
+
+        @Override
+        public void aoMedir(Leitura leitura) {
+            inicio.tratar(leitura);
+        }
+    }
 
 }
